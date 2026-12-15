@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AppUser } from '@/lib/api';
 import type { RouteName } from '@/app/routes';
 import { cx } from '@/lib/cx';
+import { CLINIC } from '@/lib/clinic';
 
 type NavItem = { path: string; label: string; route: RouteName };
 
@@ -60,8 +61,11 @@ export function TopBar({ user, activeRoute, onNavigate, onSignOut }: TopBarProps
           onClick={() => go('/')}
           title="Go to patient list"
         >
-          <strong>Nethraloka Ayurvedic Eye Clinic</strong>
-          <span>Patient System</span>
+          <img className="brand-mark" src={CLINIC.logoMark} alt="" />
+          <span className="brand-text">
+            <strong>{CLINIC.name}</strong>
+            <span>Patient System</span>
+          </span>
         </button>
         <button
           type="button"

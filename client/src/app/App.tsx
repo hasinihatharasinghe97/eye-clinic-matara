@@ -4,6 +4,7 @@ import { LoadingBlock } from '@/components/ui';
 import { PageNav } from '@/components/PageNav';
 import { TopBar } from '@/components/layout/TopBar';
 import { IdleWarningDialog } from '@/components/layout/IdleWarningDialog';
+import { AppFooter } from '@/components/ClinicContacts';
 import { useIdleLogout } from '@/hooks/useIdleLogout';
 import { usePatientName } from '@/hooks/usePatientName';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -153,6 +154,7 @@ export default function App() {
           onUserChanged={auth.setUser}
         />
       </main>
+      <AppFooter />
       <IdleWarningDialog
         secondsLeft={idle.secondsLeft}
         onStay={idle.stayActive}

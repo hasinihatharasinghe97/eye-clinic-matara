@@ -5,6 +5,7 @@ import { Button, Notice, TextField } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 import { consumeSignOutReason } from '@/app/useAuth';
 import { IDLE_LOGOUT_LABEL } from '@/hooks/useIdleLogout';
+import { CLINIC } from '@/lib/clinic';
 
 export function LoginPage({ onSignedIn }: { onSignedIn: (user: AppUser) => void }) {
   const toast = useToast();
@@ -30,8 +31,9 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: AppUser) => void 
   return (
     <div className="login-wrap">
       <form className="login-card" onSubmit={submit}>
-        <h1>Nethraloka Ayurvedic Eye Clinic</h1>
-        <p className="muted">Sign in to continue</p>
+        <img className="login-logo" src={CLINIC.logo} alt="" />
+        <h1 className="visually-hidden">{CLINIC.name}</h1>
+        <p className="muted login-lead">Sign in to continue</p>
         {signedOutIdle && (
           <Notice>
             You were signed out after {IDLE_LOGOUT_LABEL} without activity, to keep patient records

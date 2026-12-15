@@ -1,5 +1,6 @@
 import type { AppUser } from '@/lib/api';
 import { Button } from '@/components/ui';
+import { CLINIC } from '@/lib/clinic';
 import { ChangePasswordForm } from '@/pages/UsersPage';
 
 type Props = {
@@ -13,6 +14,7 @@ export function ForcePasswordChangePage({ user, onChanged, onSignOut }: Props) {
   return (
     <div className="login-wrap">
       <div className="login-card">
+        <img className="login-logo-small" src={CLINIC.logoMark} alt="" />
         <h1>Choose your password</h1>
         <p className="muted">
           Welcome, {user.fullName}. You signed in with a temporary password - choose your own to

@@ -50,7 +50,7 @@ textarea {
 }
 
 .app-shell {
-  max-width: 1100px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 1rem 1.25rem 3rem;
 }
@@ -66,10 +66,25 @@ textarea {
   border-bottom: 1px solid var(--line);
 }
 
+/* Eye mark + clinic name side by side. */
 .brand {
   display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.brand-mark {
+  width: 58px;
+  height: auto;
+  flex-shrink: 0;
+}
+
+.brand-text {
+  display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 0.1rem;
+  min-width: 0;
 }
 
 .brand-btn {
@@ -92,7 +107,7 @@ textarea {
   white-space: nowrap;
 }
 
-.brand span {
+.brand-text > span {
   color: var(--muted);
   font-size: 0.85rem;
 }
@@ -307,8 +322,12 @@ textarea {
     max-width: min(70vw, 16rem);
   }
 
-  .brand span {
+  .brand-text > span {
     font-size: 0.78rem;
+  }
+
+  .brand-mark {
+    width: 38px;
   }
 
   .nav-toggle {
@@ -573,6 +592,27 @@ textarea {
     flex: 0 0 auto;
   }
 
+  /* White header bar running the full width of the window (the box-shadow + clip-path
+     pair paints edge to edge without changing the page layout). */
+  .topbar {
+    margin: -1rem 0 1.5rem;
+    padding: 0.7rem 0;
+    background: #fff;
+    border-bottom: 1px solid var(--line-soft);
+    box-shadow: 0 0 0 100vmax #fff;
+    clip-path: inset(0 -100vmax);
+  }
+
+  .nav-links {
+    gap: 0.15rem;
+  }
+
+  .nav-links a,
+  .nav-links button.linkish {
+    font-size: 0.9rem;
+    padding: 0.4rem 0.7rem;
+  }
+
   .nav-links {
     display: flex;
   }
@@ -698,8 +738,15 @@ textarea {
   width: 100%;
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  padding: 0.6rem 0.85rem;
+  background: #fff;
+}
+
+/* Quiet focus: a slightly darker border instead of the browser's thick outline. */
+.search input:focus {
+  outline: none;
+  border-color: #9aa79f;
 }
 
 .search-clear {
@@ -1251,8 +1298,11 @@ textarea {
 
 .login-wrap {
   min-height: 100vh;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
   padding: 1rem;
 }
 
@@ -1267,6 +1317,27 @@ textarea {
 .login-card h1 {
   margin: 0 0 0.35rem;
   font-size: 1.25rem;
+}
+
+/* Full logo on the sign-in card. */
+.login-logo {
+  display: block;
+  width: 170px;
+  max-width: 60%;
+  height: auto;
+  margin: 0.25rem auto 0.75rem;
+}
+
+.login-lead {
+  text-align: center;
+  margin: 0;
+}
+
+.login-logo-small {
+  display: block;
+  width: 64px;
+  height: auto;
+  margin: 0 auto 0.75rem;
 }
 
 .gallery {
@@ -2099,4 +2170,46 @@ input[type='datetime-local']::-webkit-calendar-picker-indicator {
   color: var(--muted);
   background-color: #f6f4ef;
   border-color: var(--line-soft);
+}
+
+/* Clinic contacts (components/ClinicContacts) */
+.clinic-contacts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem 1.1rem;
+  font-size: 0.82rem;
+}
+
+.clinic-contacts a {
+  color: var(--ink);
+}
+
+.clinic-contacts a:hover {
+  color: var(--accent);
+}
+
+.clinic-contacts-label {
+  color: var(--muted);
+  margin-right: 0.2rem;
+}
+
+.app-footer {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  text-align: center;
+}
+
+.app-footer-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
 }

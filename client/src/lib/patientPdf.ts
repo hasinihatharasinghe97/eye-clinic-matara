@@ -19,23 +19,32 @@ import {
 } from '@/components/charts/visionScale';
 import { diseaseFormTitle, getDiseaseForm } from '@/diseaseForms/catalog';
 import { fetchAll, fetchAllVisits, formatValue, hasValue, VISIT_SECTIONS } from './visitSummary';
+import { CLINIC } from './clinic';
+import { drawPdfFooters, drawPdfHeader } from './pdfBranding';
 
 const HEAD_COLOR: [number, number, number] = [15, 76, 92];
 const MARGIN = 14;
 
+/** En dash, em dash and minus sign, built from codes so no tool can rewrite them. */
+const DASHES = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0x2212) + ']', 'g');
+
 /** jsPDF's built-in fonts only cover Latin-1; swap common symbols and drop the rest. */
 function pdfText(value: unknown): string {
   if (value == null) return '';
-  return String(value)
-    .replace(/[–-−]/g, '-')
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/…/g, '...')
-    .replace(/→/g, '->')
-    .replace(/≤/g, '<=')
-    .replace(/≥/g, '>=')
-    .replace(/µ/g, 'u')
-    .replace(/[^\t\n\r -~ -ÿ]/g, '?');
+  return (
+    String(value)
+      // En dash, em dash, minus sign. Written as codes: a literal dash here once got
+      // turned into a range that also swallowed quotes and arrows.
+      .replace(DASHES, '-')
+      .replace(/[‘’]/g, "'")
+      .replace(/[“”]/g, '"')
+      .replace(/…/g, '...')
+      .replace(/→/g, '->')
+      .replace(/≤/g, '<=')
+      .replace(/≥/g, '>=')
+      .replace(/µ/g, 'u')
+      .replace(/[^\t\n\r -~ -ÿ]/g, '?')
+  );
 }
 
 function humanize(key: string) {
@@ -63,7 +72,8 @@ class PdfBuilder {
   }
 
   ensure(space: number) {
-    if (this.y + space > this.pageHeight - 16) {
+    // Leave room for the clinic footer at the bottom of every page.
+    if (this.y + space > this.pageHeight - 20) {
       this.doc.addPage();
       this.y = 16;
     }
@@ -98,7 +108,7 @@ class PdfBuilder {
       body: body.map((row) =>
         Array.isArray(row) ? row.map((c) => (typeof c === 'object' && c ? c : pdfText(c))) : row
       ) as RowInput[],
-      margin: { left: MARGIN, right: MARGIN },
+      margin: { left: MARGIN, right: MARGIN, bottom: 20 },
       styles: { fontSize: 8.5, cellPadding: 1.6, overflow: 'linebreak' },
       headStyles: { fillColor: HEAD_COLOR, textColor: 255 },
       ...opts,
@@ -121,17 +131,7 @@ class PdfBuilder {
   }
 
   finish(fileName: string) {
-    const total = this.doc.getNumberOfPages();
-    for (let i = 1; i <= total; i++) {
-      this.doc.setPage(i);
-      this.doc.setFontSize(8);
-      this.doc.setTextColor(120);
-      this.doc.text(
-        pdfText(`${this.footerLabel} - generated ${localClinicDate()} - page ${i} of ${total}`),
-        MARGIN,
-        this.pageHeight - 8
-      );
-    }
+    drawPdfFooters(this.doc, pdfText(`${this.footerLabel} - generated ${localClinicDate()}`));
     this.doc.save(fileName);
   }
 }
@@ -458,15 +458,10 @@ export async function downloadPatientProfilePdf(patient: Patient) {
 
   const pdf = new PdfBuilder(`${patient.name} (OPD ${patient.opdAdNo || '-'})`);
   const { doc } = pdf;
-  doc.setFontSize(14);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Nethraloka Ayurvedic Eye Clinic', MARGIN, pdf.y);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(11);
-  doc.setTextColor(60);
-  doc.text('Patient profile', MARGIN, pdf.y + 7);
-  doc.setTextColor(0);
-  pdf.y += 10;
+  pdf.y = await drawPdfHeader(doc, {
+    title: CLINIC.name,
+    subtitle: pdfText(`Patient profile - ${patient.name} (OPD ${patient.opdAdNo || '-'})`),
+  });
 
   pdf.heading('Patient details');
   pdf.details([

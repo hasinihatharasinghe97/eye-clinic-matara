@@ -8,6 +8,8 @@ import { useToast } from '@/components/Toast';
 import { DateInput, MonthInput } from '@/components/DateInput';
 import { errorMessage } from '@/lib/errors';
 import { formatDate, formatMonth } from '@/lib/format';
+import { CLINIC } from '@/lib/clinic';
+import { drawPdfFooters, drawPdfHeader, PDF_MARGIN } from '@/lib/pdfBranding';
 
 type SortKey = 'visitDate' | 'name' | 'age' | 'opdAdNo' | 'address';
 type SortDir = 'asc' | 'desc';
@@ -20,20 +22,14 @@ function rangeLabel(fromDate: string, toDate: string) {
   return `${formatDate(fromDate, { weekday: true })} to ${formatDate(toDate, { weekday: true })}`;
 }
 
-function downloadDailyPdf(fromDate: string, toDate: string, rows: DailyAttendancePatient[]) {
+async function downloadDailyPdf(fromDate: string, toDate: string, rows: DailyAttendancePatient[]) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const title = 'Nethraloka Ayurvedic Eye Clinic';
-  const subtitle = `Attendance - ${rangeLabel(fromDate, toDate)}`;
   const multiDay = fromDate !== toDate;
 
-  doc.setFontSize(14);
-  doc.text(title, 14, 16);
-  doc.setFontSize(11);
-  doc.setTextColor(60);
-  doc.text(subtitle, 14, 23);
-  doc.setFontSize(9);
-  doc.text(`Rows: ${rows.length}`, 14, 29);
-  doc.setTextColor(0);
+  const startY = await drawPdfHeader(doc, {
+    title: CLINIC.name,
+    subtitle: `Attendance - ${rangeLabel(fromDate, toDate)}  |  ${rows.length} patient${rows.length === 1 ? '' : 's'}`,
+  });
 
   const head = multiDay
     ? [['#', 'Visit date', 'Patient name', 'Age', 'OPD No', 'Address']]
@@ -54,9 +50,10 @@ function downloadDailyPdf(fromDate: string, toDate: string, rows: DailyAttendanc
   });
 
   autoTable(doc, {
-    startY: 34,
+    startY,
     head,
     body,
+    margin: { left: PDF_MARGIN, right: PDF_MARGIN, bottom: 20 },
     styles: { fontSize: 9, cellPadding: 2.2 },
     headStyles: { fillColor: [15, 76, 92], textColor: 255 },
     columnStyles: multiDay
@@ -75,16 +72,8 @@ function downloadDailyPdf(fromDate: string, toDate: string, rows: DailyAttendanc
           3: { cellWidth: 28 },
           4: { cellWidth: 'auto' },
         },
-    didDrawPage: (data) => {
-      doc.setFontSize(8);
-      doc.setTextColor(120);
-      doc.text(
-        `Generated ${localClinicDate()} - page ${data.pageNumber}`,
-        14,
-        doc.internal.pageSize.getHeight() - 8
-      );
-    },
   });
+  drawPdfFooters(doc, `Attendance report - generated ${formatDate(localClinicDate())}`);
 
   const file =
     fromDate === toDate
@@ -93,42 +82,27 @@ function downloadDailyPdf(fromDate: string, toDate: string, rows: DailyAttendanc
   doc.save(file);
 }
 
-function downloadMonthlyPdf(report: MonthlyReport) {
+async function downloadMonthlyPdf(report: MonthlyReport) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const total = report.totals.patients;
   const pct = (n: number) => (total ? `${((n / total) * 100).toFixed(1)}%` : '-');
   const headStyles = { fillColor: [15, 76, 92] as [number, number, number], textColor: 255 };
-  const footer = (data: { pageNumber: number }) => {
-    doc.setFontSize(8);
-    doc.setTextColor(120);
-    doc.text(
-      `Generated ${localClinicDate()} - page ${data.pageNumber}`,
-      14,
-      doc.internal.pageSize.getHeight() - 8
-    );
-    doc.setTextColor(0);
-  };
+  const margin = { left: PDF_MARGIN, right: PDF_MARGIN, bottom: 20 };
   let cursorY = 30;
   const advance = () => {
     cursorY =
       (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? cursorY;
   };
 
-  doc.setFontSize(14);
-  doc.text('Nethraloka Ayurvedic Eye Clinic', 14, 16);
-  doc.setFontSize(11);
-  doc.setTextColor(60);
-  doc.text(`Monthly attendance report - ${formatMonth(report.month)}`, 14, 23);
-  doc.setFontSize(9);
-  doc.text(
-    `Patients attended: ${total}    Attendance days: ${report.totals.attendanceDays}`,
-    14,
-    29
-  );
-  doc.setTextColor(0);
+  const headerEnd = await drawPdfHeader(doc, {
+    title: CLINIC.name,
+    subtitle: `Monthly attendance report - ${formatMonth(report.month)}  |  Patients attended: ${total}  |  Attendance days: ${report.totals.attendanceDays}`,
+  });
+  // Sections add 10mm before their title.
+  cursorY = headerEnd - 10;
 
   const section = (title: string, rows: Array<{ name: string; value: number }>, label: string) => {
-    if (cursorY > doc.internal.pageSize.getHeight() - 40) {
+    if (cursorY > doc.internal.pageSize.getHeight() - 50) {
       doc.addPage();
       cursorY = 10;
     }
@@ -151,7 +125,7 @@ function downloadMonthlyPdf(report: MonthlyReport) {
           data.cell.styles.fontStyle = 'bold';
         }
       },
-      didDrawPage: footer,
+      margin,
     });
     advance();
   };
@@ -160,7 +134,7 @@ function downloadMonthlyPdf(report: MonthlyReport) {
   section('Districts', report.districts, 'District');
   section('Gender', report.gender, 'Gender');
 
-  if (cursorY > doc.internal.pageSize.getHeight() - 40) {
+  if (cursorY > doc.internal.pageSize.getHeight() - 50) {
     doc.addPage();
     cursorY = 10;
   }
@@ -186,9 +160,10 @@ function downloadMonthlyPdf(report: MonthlyReport) {
       2: { cellWidth: 11 },
       6: { cellWidth: 11, halign: 'right' },
     },
-    didDrawPage: footer,
+    margin,
   });
 
+  drawPdfFooters(doc, `Monthly attendance report - generated ${formatDate(localClinicDate())}`);
   doc.save(`monthly-report-${report.month}.pdf`);
 }
 
@@ -239,7 +214,7 @@ function MonthlyReportCard() {
           </label>
           <Button
             disabled={busy || !report || total === 0}
-            onClick={() => report && downloadMonthlyPdf(report)}
+            onClick={() => report && void downloadMonthlyPdf(report)}
           >
             Download monthly PDF
           </Button>
@@ -401,7 +376,7 @@ function DailyReport() {
     setPdfBusy(true);
     try {
       const allRows = await fetchAllAttendanceRows(rangeFrom, rangeTo, sortKey, sortDir);
-      downloadDailyPdf(rangeFrom, rangeTo, allRows);
+      await downloadDailyPdf(rangeFrom, rangeTo, allRows);
     } catch (err) {
       toast.error(errorMessage(err, 'Could not create PDF'));
     } finally {

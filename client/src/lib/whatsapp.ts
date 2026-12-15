@@ -1,3 +1,5 @@
+import { CLINIC } from './clinic';
+
 /** Normalize local/international numbers for WhatsApp (default Sri Lanka +94). */
 export function toWhatsAppNumber(raw: string, defaultCountry = '94'): string | null {
   let digits = String(raw || '').replace(/\D/g, '');
@@ -181,10 +183,12 @@ export function downloadFile(file: File) {
 
 export function defaultMedicineMessage(
   patientName: string,
-  clinic = 'Nethraloka Ayurvedic Eye Clinic',
+  clinic: string = CLINIC.name,
   medicineNo?: number
 ) {
   const med =
     medicineNo != null && medicineNo !== undefined ? `\n\nMedicine reference: #${medicineNo}` : '';
-  return `Dear ${patientName},\n\nPlease find your medicine details from ${clinic}.${med}\n\nThank you.`;
+  // Sign off with the clinic's contacts so patients can reply or call back.
+  const signature = `${CLINIC.name}\nWhatsApp: ${CLINIC.whatsapp.display}\nEmail: ${CLINIC.email}\nFacebook: ${CLINIC.facebook.url}`;
+  return `Dear ${patientName},\n\nPlease find your medicine details from ${clinic}.${med}\n\nThank you.\n\n${signature}`;
 }
