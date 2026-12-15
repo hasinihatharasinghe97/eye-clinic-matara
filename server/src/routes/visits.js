@@ -94,21 +94,23 @@ async function ensurePatient(patientId) {
 }
 
 router.get('/', async (req, res) => {
-  if (!(await ensurePatient(req.params.patientId))) {
-    return res.status(404).json({ error: 'Patient not found' });
-  }
   const { page, pageSize, offset } = parsePagination(req.query);
-  const countRow = await db
-    .prepare('SELECT COUNT(*) AS total FROM visits WHERE patient_id = ?')
-    .get(req.params.patientId);
+  // Patient check, count and page of rows don't depend on each other: run them together.
+  const [patientFound, countRow, rows] = await Promise.all([
+    ensurePatient(req.params.patientId),
+    db
+      .prepare('SELECT COUNT(*) AS total FROM visits WHERE patient_id = ?')
+      .get(req.params.patientId),
+    db
+      .prepare(
+        `SELECT * FROM visits WHERE patient_id = ?
+         ORDER BY visit_date DESC, created_at DESC
+         LIMIT ${pageSize} OFFSET ${offset}`
+      )
+      .all(req.params.patientId),
+  ]);
+  if (!patientFound) return res.status(404).json({ error: 'Patient not found' });
   const total = Number(countRow?.total || 0);
-  const rows = await db
-    .prepare(
-      `SELECT * FROM visits WHERE patient_id = ?
-       ORDER BY visit_date DESC, created_at DESC
-       LIMIT ${pageSize} OFFSET ${offset}`
-    )
-    .all(req.params.patientId);
   res.json({
     visits: rows.map(mapVisit),
     ...paginationMeta(page, pageSize, total),

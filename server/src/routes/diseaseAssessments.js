@@ -64,43 +64,26 @@ function mapRow(row) {
 }
 
 router.get('/', async (req, res) => {
-  const patient = await db.prepare('SELECT id FROM patients WHERE id = ?').get(req.params.patientId);
-  if (!patient) return res.status(404).json({ error: 'Patient not found' });
-
   const formType = String(req.query.formType || '').trim();
   const { page, pageSize, offset } = parsePagination(req.query);
+  const where = formType ? 'patient_id = ? AND form_type = ?' : 'patient_id = ?';
+  const args = formType ? [req.params.patientId, formType] : [req.params.patientId];
 
-  let total;
-  let rows;
-  if (formType) {
-    const countRow = await db
-      .prepare(
-        'SELECT COUNT(*) AS total FROM disease_assessments WHERE patient_id = ? AND form_type = ?'
-      )
-      .get(req.params.patientId, formType);
-    total = Number(countRow?.total || 0);
-    rows = await db
+  // Patient check, count and page of rows don't depend on each other: run them together.
+  const [patientFound, countRow, rows] = await Promise.all([
+    db.prepare('SELECT id FROM patients WHERE id = ?').get(req.params.patientId),
+    db.prepare(`SELECT COUNT(*) AS total FROM disease_assessments WHERE ${where}`).get(...args),
+    db
       .prepare(
         `SELECT * FROM disease_assessments
-         WHERE patient_id = ? AND form_type = ?
+         WHERE ${where}
          ORDER BY assessment_date DESC, created_at DESC
          LIMIT ${pageSize} OFFSET ${offset}`
       )
-      .all(req.params.patientId, formType);
-  } else {
-    const countRow = await db
-      .prepare('SELECT COUNT(*) AS total FROM disease_assessments WHERE patient_id = ?')
-      .get(req.params.patientId);
-    total = Number(countRow?.total || 0);
-    rows = await db
-      .prepare(
-        `SELECT * FROM disease_assessments
-         WHERE patient_id = ?
-         ORDER BY assessment_date DESC, created_at DESC
-         LIMIT ${pageSize} OFFSET ${offset}`
-      )
-      .all(req.params.patientId);
-  }
+      .all(...args),
+  ]);
+  if (!patientFound) return res.status(404).json({ error: 'Patient not found' });
+  const total = Number(countRow?.total || 0);
   res.json({
     assessments: rows.map(mapRow),
     ...paginationMeta(page, pageSize, total),

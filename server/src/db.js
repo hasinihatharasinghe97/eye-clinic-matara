@@ -131,7 +131,9 @@ const pool = mysql.createPool({
   waitForConnections: true,
   // Always Free HeatWave + Render: keep the pool small and fail fast on hangs
   connectionLimit: IS_CLOUD ? 4 : 10,
-  queueLimit: 20,
+  // Pages run several queries side by side; let them wait for a free connection rather
+  // than fail when a few people open pages at the same moment.
+  queueLimit: 200,
   connectTimeout: 15_000,
   enableKeepAlive: true,
   keepAliveInitialDelay: 10_000,

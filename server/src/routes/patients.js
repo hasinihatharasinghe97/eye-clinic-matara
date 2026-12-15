@@ -71,19 +71,20 @@ router.get('/', async (req, res) => {
     const onDate = normalizeClinicDate(req.query.onDate);
     const { page, pageSize, offset } = parsePagination(req.query);
 
-    let total;
-    let rows;
+    // The count, the page of rows and today's visited count don't depend on each other,
+    // so run them at the same time instead of one after another.
+    let countQuery;
+    let rowsQuery;
     if (q) {
       const like = `%${q}%`;
-      const countRow = await db
+      countQuery = db
         .prepare(
           `SELECT COUNT(*) AS total
            FROM patients p
            WHERE p.name LIKE ? OR p.opd_ad_no LIKE ? OR p.phone LIKE ? OR p.id_number LIKE ?`
         )
         .get(like, like, like, like);
-      total = Number(countRow?.total || 0);
-      rows = await db
+      rowsQuery = db
         .prepare(
           `SELECT p.*,
                   CASE WHEN a.id IS NULL THEN 0 ELSE 1 END AS visited_today
@@ -96,9 +97,8 @@ router.get('/', async (req, res) => {
         )
         .all(onDate, like, like, like, like);
     } else {
-      const countRow = await db.prepare('SELECT COUNT(*) AS total FROM patients').get();
-      total = Number(countRow?.total || 0);
-      rows = await db
+      countQuery = db.prepare('SELECT COUNT(*) AS total FROM patients').get();
+      rowsQuery = db
         .prepare(
           `SELECT p.*,
                   CASE WHEN a.id IS NULL THEN 0 ELSE 1 END AS visited_today
@@ -110,10 +110,12 @@ router.get('/', async (req, res) => {
         )
         .all(onDate);
     }
-
-    const visitedRow = await db
-      .prepare('SELECT COUNT(*) AS c FROM clinic_attendance WHERE visit_date = ?')
-      .get(onDate);
+    const [countRow, rows, visitedRow] = await Promise.all([
+      countQuery,
+      rowsQuery,
+      db.prepare('SELECT COUNT(*) AS c FROM clinic_attendance WHERE visit_date = ?').get(onDate),
+    ]);
+    const total = Number(countRow?.total || 0);
 
     res.json({
       patients: rows.map((r) => mapPatient(r, r.visited_today)),

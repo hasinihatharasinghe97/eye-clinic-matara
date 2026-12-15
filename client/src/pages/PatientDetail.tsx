@@ -765,7 +765,7 @@ export function PatientDetail({ patientId, tab, onNavigate }: Props) {
                   <div className="gallery-item" key={f.id}>
                     {f.mimeType?.startsWith('image/') ? (
                       <a href={f.url} target="_blank" rel="noreferrer">
-                        <img src={f.url} alt={f.originalName} />
+                        <img src={f.url} alt={f.originalName} loading="lazy" decoding="async" />
                       </a>
                     ) : (
                       <div

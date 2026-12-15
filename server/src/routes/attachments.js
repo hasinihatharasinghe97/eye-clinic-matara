@@ -58,20 +58,23 @@ function mapAttachment(row) {
 }
 
 router.get('/', async (req, res) => {
-  const patient = await db.prepare('SELECT id FROM patients WHERE id = ?').get(req.params.patientId);
-  if (!patient) return res.status(404).json({ error: 'Patient not found' });
   const { page, pageSize, offset } = parsePagination(req.query);
-  const countRow = await db
-    .prepare('SELECT COUNT(*) AS total FROM attachments WHERE patient_id = ?')
-    .get(req.params.patientId);
+  // Patient check, count and page of rows don't depend on each other: run them together.
+  const [patientFound, countRow, rows] = await Promise.all([
+    db.prepare('SELECT id FROM patients WHERE id = ?').get(req.params.patientId),
+    db
+      .prepare('SELECT COUNT(*) AS total FROM attachments WHERE patient_id = ?')
+      .get(req.params.patientId),
+    db
+      .prepare(
+        `SELECT * FROM attachments WHERE patient_id = ?
+         ORDER BY created_at DESC
+         LIMIT ${pageSize} OFFSET ${offset}`
+      )
+      .all(req.params.patientId),
+  ]);
+  if (!patientFound) return res.status(404).json({ error: 'Patient not found' });
   const total = Number(countRow?.total || 0);
-  const rows = await db
-    .prepare(
-      `SELECT * FROM attachments WHERE patient_id = ?
-       ORDER BY created_at DESC
-       LIMIT ${pageSize} OFFSET ${offset}`
-    )
-    .all(req.params.patientId);
   res.json({
     attachments: rows.map(mapAttachment),
     ...paginationMeta(page, pageSize, total),

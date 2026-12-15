@@ -206,10 +206,13 @@ router.get('/monthly', async (req, res) => {
 router.get('/', async (req, res) => {
   try {
     const { fromDate, toDate } = parseOptionalStatsRange(req.query);
-    const patients = await db.prepare('SELECT * FROM patients').all();
-    const attendance = await db.prepare('SELECT * FROM clinic_attendance').all();
-    const progress = await db.prepare('SELECT * FROM progress_logs').all();
-    const assessments = await db.prepare('SELECT * FROM disease_assessments').all();
+    // Independent reads: run them at the same time instead of one after another.
+    const [patients, attendance, progress, assessments] = await Promise.all([
+      db.prepare('SELECT * FROM patients').all(),
+      db.prepare('SELECT * FROM clinic_attendance').all(),
+      db.prepare('SELECT * FROM progress_logs').all(),
+      db.prepare('SELECT * FROM disease_assessments').all(),
+    ]);
 
     const thisMonth = clinicMonthKey();
 
@@ -361,20 +364,20 @@ export async function getPatientCharts(patientId) {
   const patient = await db.prepare('SELECT id FROM patients WHERE id = ?').get(patientId);
   if (!patient) return null;
 
-  const attendance = await db
-    .prepare('SELECT * FROM clinic_attendance WHERE patient_id = ? ORDER BY visit_date ASC')
-    .all(patientId);
-  const visits = await db
-    .prepare('SELECT * FROM visits WHERE patient_id = ? ORDER BY visit_date ASC')
-    .all(patientId);
-  const assessments = await db
-    .prepare(
-      'SELECT * FROM disease_assessments WHERE patient_id = ? ORDER BY assessment_date ASC'
-    )
-    .all(patientId);
-  const progress = await db
-    .prepare('SELECT * FROM progress_logs WHERE patient_id = ? ORDER BY log_date ASC')
-    .all(patientId);
+  const [attendance, visits, assessments, progress] = await Promise.all([
+    db
+      .prepare('SELECT * FROM clinic_attendance WHERE patient_id = ? ORDER BY visit_date ASC')
+      .all(patientId),
+    db.prepare('SELECT * FROM visits WHERE patient_id = ? ORDER BY visit_date ASC').all(patientId),
+    db
+      .prepare(
+        'SELECT * FROM disease_assessments WHERE patient_id = ? ORDER BY assessment_date ASC'
+      )
+      .all(patientId),
+    db
+      .prepare('SELECT * FROM progress_logs WHERE patient_id = ? ORDER BY log_date ASC')
+      .all(patientId),
+  ]);
 
   const extracted = extractAssessmentMetrics(assessments);
   const visitMetrics = extractVisitScreeningMetrics(visits);
