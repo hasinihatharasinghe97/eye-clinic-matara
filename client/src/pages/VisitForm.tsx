@@ -667,7 +667,7 @@ export function VisitForm({ patientId, visitId, patientName, onDone, onCancel }:
           </select>
         </div>
         <div className="field">
-          <label>K1</label>
+          <label>CVS</label>
           <input
             value={form.cataract.k1 || ''}
             onChange={(e) =>
@@ -676,7 +676,7 @@ export function VisitForm({ patientId, visitId, patientName, onDone, onCancel }:
           />
         </div>
         <div className="field">
-          <label>K2</label>
+          <label>Respiratory</label>
           <input
             value={form.cataract.k2 || ''}
             onChange={(e) =>
@@ -685,7 +685,7 @@ export function VisitForm({ patientId, visitId, patientName, onDone, onCancel }:
           />
         </div>
         <div className="field">
-          <label>Cyl</label>
+          <label>GI</label>
           <input
             value={form.cataract.cyl || ''}
             onChange={(e) =>
@@ -694,7 +694,7 @@ export function VisitForm({ patientId, visitId, patientName, onDone, onCancel }:
           />
         </div>
         <div className="field">
-          <label>Cyl axis @</label>
+          <label>Skin</label>
           <input
             value={form.cataract.cylAxis || ''}
             onChange={(e) =>
@@ -703,7 +703,7 @@ export function VisitForm({ patientId, visitId, patientName, onDone, onCancel }:
           />
         </div>
         <div className="field">
-          <label>Axial (mm)</label>
+          <label>Dominant Dosha</label>
           <input
             value={form.cataract.axialMm || ''}
             onChange={(e) =>
@@ -712,7 +712,7 @@ export function VisitForm({ patientId, visitId, patientName, onDone, onCancel }:
           />
         </div>
         <div className="field">
-          <label>Diopter</label>
+          <label>Body Constitution</label>
           <input
             value={form.cataract.diopter || ''}
             onChange={(e) =>

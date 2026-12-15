@@ -249,12 +249,12 @@ export const VISIT_SECTIONS: VisitSection[] = [
       ...(
         [
           ['nsGrade', 'NS grade'],
-          ['k1', 'K1'],
-          ['k2', 'K2'],
-          ['cyl', 'Cyl'],
-          ['cylAxis', 'Cyl axis @'],
-          ['axialMm', 'Axial (mm)'],
-          ['diopter', 'Diopter'],
+          ['k1', 'CVS'],
+          ['k2', 'Respiratory'],
+          ['cyl', 'GI'],
+          ['cylAxis', 'Skin'],
+          ['axialMm', 'Dominant Dosha'],
+          ['diopter', 'Body Constitution'],
         ] as const
       ).map(([key, label]) => ({ label, get: (v: Visit) => str(v.cataract?.[key]) })),
     ],
