@@ -96,7 +96,7 @@ async function downloadMonthlyPdf(report: MonthlyReport) {
 
   const headerEnd = await drawPdfHeader(doc, {
     title: CLINIC.name,
-    subtitle: `Monthly attendance report - ${formatMonth(report.month)}  |  Patients attended: ${total}  |  Attendance days: ${report.totals.attendanceDays}`,
+    subtitle: `Monthly attendance report - ${formatMonth(report.month)}  |  Total patients: ${total}  |  Unique patients: ${report.totals.uniquePatients}`,
   });
   // Sections add 10mm before their title.
   cursorY = headerEnd - 10;
@@ -204,7 +204,7 @@ function MonthlyReportCard() {
           <h3 style={{ margin: 0 }}>Monthly report</h3>
           <p className="muted" style={{ margin: '0.25rem 0 0', fontSize: '0.85rem' }}>
             Patients who attended in the month, counted by age group and by district (worked out
-            from the address).
+            from the address). Each visit day counts as one patient.
           </p>
         </div>
         <div className="page-toolbar-actions">
@@ -231,8 +231,8 @@ function MonthlyReportCard() {
       ) : (
         <>
           <p style={{ margin: '0 0 0.75rem' }}>
-            <strong>{formatMonth(report.month)}</strong> · {total} patients ·{' '}
-            {report.totals.attendanceDays} attendance days
+            <strong>{formatMonth(report.month)}</strong> · Total patients: {total} · Unique
+            patients: {report.totals.uniquePatients}
           </p>
           <div className="grid-2">
             <div className="table-wrap">

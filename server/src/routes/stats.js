@@ -149,16 +149,18 @@ router.get('/monthly', async (req, res) => {
     const genderCounts = { Male: 0, Female: 0, 'Other / blank': 0 };
     let attendanceDays = 0;
 
+    // Every visit day counts as one patient: someone who came on 3 days in the month adds 3
+    // to the total and to their age group, district and gender.
     const patients = rows.map((r) => {
       const band = ageBand(r.age);
       const district = districtFromAddress(r.address);
-      ageCounts[band] = (ageCounts[band] || 0) + 1;
-      districtCounts[district] = (districtCounts[district] || 0) + 1;
-      const g = String(r.gender || '').toUpperCase();
-      if (g === 'M' || g === 'MALE') genderCounts.Male += 1;
-      else if (g === 'F' || g === 'FEMALE') genderCounts.Female += 1;
-      else genderCounts['Other / blank'] += 1;
       const visitDays = Number(r.visit_days || 0);
+      ageCounts[band] = (ageCounts[band] || 0) + visitDays;
+      districtCounts[district] = (districtCounts[district] || 0) + visitDays;
+      const g = String(r.gender || '').toUpperCase();
+      if (g === 'M' || g === 'MALE') genderCounts.Male += visitDays;
+      else if (g === 'F' || g === 'FEMALE') genderCounts.Female += visitDays;
+      else genderCounts['Other / blank'] += visitDays;
       attendanceDays += visitDays;
       return {
         id: String(r.id),
@@ -177,7 +179,8 @@ router.get('/monthly', async (req, res) => {
       month,
       fromDate,
       toDate,
-      totals: { patients: patients.length, attendanceDays },
+      // patients = total visit days; uniquePatients = different people who came.
+      totals: { patients: attendanceDays, uniquePatients: patients.length, attendanceDays },
       ageGroups: AGE_BANDS.filter((b) => b !== 'Unknown' || ageCounts[b]).map((name) => ({
         name,
         value: ageCounts[name] || 0,

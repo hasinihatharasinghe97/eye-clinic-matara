@@ -308,7 +308,8 @@ export type MonthlyReport = {
   month: string;
   fromDate: string;
   toDate: string;
-  totals: { patients: number; attendanceDays: number };
+  /** patients counts every visit day; uniquePatients counts each person once. */
+  totals: { patients: number; uniquePatients: number; attendanceDays: number };
   ageGroups: Array<{ name: string; value: number }>;
   districts: Array<{ name: string; value: number }>;
   gender: Array<{ name: string; value: number }>;
