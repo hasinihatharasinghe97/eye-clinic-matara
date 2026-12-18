@@ -120,7 +120,43 @@ async function ensureDatabaseExists() {
   }
 }
 
-await ensureDatabaseExists();
+/** Network-type failures that are worth retrying (the database may be slow to answer). */
+const RETRYABLE_DB_ERRORS = new Set([
+  'ETIMEDOUT',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'EAI_AGAIN',
+  'ENOTFOUND',
+  'PROTOCOL_CONNECTION_LOST',
+  'PROTOCOL_SEQUENCE_TIMEOUT',
+]);
+
+/**
+ * The first connection after the server wakes up (Render free plan sleeps when idle) can
+ * time out. Retry for about a minute instead of crashing, which Render shows as a failed
+ * wake-up (HTTP 503). A wrong password is not retried: it will not fix itself.
+ */
+async function connectWithRetry() {
+  const delaysMs = [2_000, 4_000, 8_000, 15_000, 30_000];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await ensureDatabaseExists();
+      if (attempt > 0) console.log(`[db] connected after ${attempt + 1} attempts`);
+      return;
+    } catch (err) {
+      const delay = delaysMs[attempt];
+      if (!RETRYABLE_DB_ERRORS.has(err?.code) || delay === undefined) throw err;
+      console.warn(
+        `[db] could not reach MySQL (${err.code}); retrying in ${delay / 1000} s (attempt ${attempt + 1})`
+      );
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
+await connectWithRetry();
 
 const pool = mysql.createPool({
   host: MYSQL_HOST,
