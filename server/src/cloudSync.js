@@ -46,6 +46,11 @@ const TABLES = [
  * the same patient's attendance for the same day, each with its own id.
  */
 const NATURAL_KEYS = { clinic_attendance: ['patient_id', 'visit_date'] };
+/**
+ * Tables where a column says which real-world record a row is: two new rows with the same
+ * number and the same OPD no are one patient entered in both places, not two patients.
+ */
+const IDENTITY_COLUMNS = { patients: 'opd_ad_no' };
 /** Tables with text ids chosen by the app (not AUTO_INCREMENT). */
 const TEXT_ID_TABLES = new Set(['custom_disease_forms']);
 const FILES_TABLE = 'attachment_files';
@@ -284,6 +289,19 @@ function sameContent(spec, a, b) {
       })
     );
   return norm(a) === norm(b);
+}
+
+/** OPD numbers compared without spaces or case: "152 - A" and "152-a" are the same. */
+function normalizeIdentity(value) {
+  return String(value ?? '').replace(/\s+/g, '').toUpperCase();
+}
+
+/** Both rows name the same real-world record (e.g. the same patient OPD no). */
+function sameIdentity(table, a, b) {
+  const col = IDENTITY_COLUMNS[table];
+  if (!col) return false;
+  const x = normalizeIdentity(a[col]);
+  return x !== '' && x === normalizeIdentity(b[col]);
 }
 
 /** When a row was last changed, for "newer edit wins". */
@@ -557,7 +575,8 @@ async function maxIdOf(conn, spec) {
 
 /**
  * Two different records created with the same number on the laptop and online (the
- * online app once handed out laptop-style even numbers). Keep both: the cloud record
+ * online app once handed out laptop-style even numbers). Patients with the same OPD no
+ * (ignoring spaces and case) are the same patient and are not renumbered. Otherwise keep both: the cloud record
  * gets a new odd number (above every number used on either side), and every row that
  * points at it follows. The normal sync then copies each record to the other side.
  * Runs before the comparison, in its own transaction, so the sync sees the new numbers.
@@ -575,7 +594,10 @@ async function renumberClashes(local, cloud, specs, state, progress) {
       const c = C.get(key);
       if (!c || l === c || BL[key] !== undefined || BC[key] !== undefined) continue;
       const [lRow, cRow] = await Promise.all([readRow(local, spec, key), readRow(cloud, spec, key)]);
-      if (lRow && cRow && !sameContent(spec, lRow, cRow)) clashes.push(key);
+      // Same OPD no: one patient entered in both places, merged later (newer edit wins).
+      if (lRow && cRow && !sameContent(spec, lRow, cRow) && !sameIdentity(t, lRow, cRow)) {
+        clashes.push(key);
+      }
     }
     if (!clashes.length) continue;
     progress(`Giving ${clashes.length} online ${t} record(s) a new number…`);
@@ -789,7 +811,12 @@ export async function syncBoth({ force = false, trigger = 'manual' } = {}) {
               } else if (sameContent(spec, lRow, cRow)) {
                 setBase(t, a.key, 'local', a.l);
                 setBase(t, a.key, 'cloud', a.c);
-              } else if (a.newBorn && !spec.natural && !TEXT_ID_TABLES.has(t)) {
+              } else if (
+                a.newBorn &&
+                !spec.natural &&
+                !TEXT_ID_TABLES.has(t) &&
+                !sameIdentity(t, lRow, cRow)
+              ) {
                 throw new SyncSafetyError(
                   `Two different ${t} records were created with the same number (${a.key}) on the laptop and online. ` +
                     'Check that the online app is running the latest version (it must use odd record numbers), then contact support.'
@@ -802,7 +829,9 @@ export async function syncBoth({ force = false, trigger = 'manual' } = {}) {
                     table: t,
                     key: a.key,
                     kept: laptopNewer ? 'laptop' : 'cloud',
-                    reason: 'changed in both places; the newer edit was kept',
+                    reason: a.newBorn
+                      ? 'same OPD no entered in both places; the newer entry was kept'
+                      : 'changed in both places; the newer edit was kept',
                   });
                 }
               }
