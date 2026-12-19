@@ -438,6 +438,7 @@ export type CloudSyncResult = {
   >;
   /** Records changed in both places since the last sync, and which version was kept. */
   conflicts?: Array<{ table: string; key: string; kept: 'laptop' | 'cloud'; reason: string }>;
+  renumbered?: Array<{ table: string; from: number; to: number }>;
   skipped?: number;
   files?: { uploaded?: number; downloaded?: number; missingOnDisk?: string[] };
 };

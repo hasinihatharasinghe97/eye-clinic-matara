@@ -208,6 +208,21 @@ export function CloudSyncCard() {
               </ul>
             </details>
           )}
+          {last.renumbered && last.renumbered.length > 0 && (
+            <details className="muted" style={{ fontSize: '0.85rem' }}>
+              <summary>
+                {last.renumbered.length} record(s) created online had the same number as a laptop
+                record - both were kept, the online one got a new number
+              </summary>
+              <ul>
+                {last.renumbered.map((r) => (
+                  <li key={`${r.table}-${r.from}`}>
+                    {TABLE_LABELS[r.table] || r.table} #{r.from} is now #{r.to}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </>
       ) : null}
 

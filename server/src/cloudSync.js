@@ -15,8 +15,9 @@
  * MySQL, so only rows that actually changed travel over the connection.
  *
  * Record numbers never clash because the laptop creates even ids and cloud servers odd
- * ids (see ID_STEP / ID_OFFSET in db.js). If two different records still arrive with the
- * same number, the sync stops instead of overwriting one of them.
+ * ids (see ID_STEP / ID_OFFSET in db.js). If two different new records still arrive with
+ * the same number, both are kept: the online one gets a new odd number first
+ * (renumberClashes), then both are copied across.
  *
  * Writes happen in one transaction per side, and a row is only written if the target
  * still matches what the sync read, so an edit made during a sync is never lost (it is
@@ -538,6 +539,73 @@ function hashColumnsOf(specs) {
   return Object.fromEntries(TABLES.map((t) => [t, specs[t].hashColumns]));
 }
 
+/** Columns of other tables that point at `table`.`column` (foreign keys). */
+async function referencesTo(conn, table, column) {
+  const [rows] = await conn.query(
+    `SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+     WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_SCHEMA = DATABASE()
+       AND REFERENCED_TABLE_NAME = ? AND REFERENCED_COLUMN_NAME = ?`,
+    [table, column]
+  );
+  return rows.map((r) => ({ table: r.t, column: r.c }));
+}
+
+async function maxIdOf(conn, spec) {
+  const [[row]] = await conn.query(`SELECT MAX(${q(spec.pk)}) AS m FROM ${q(spec.table)}`);
+  return Number(row.m) || 0;
+}
+
+/**
+ * Two different records created with the same number on the laptop and online (the
+ * online app once handed out laptop-style even numbers). Keep both: the cloud record
+ * gets a new odd number (above every number used on either side), and every row that
+ * points at it follows. The normal sync then copies each record to the other side.
+ * Runs before the comparison, in its own transaction, so the sync sees the new numbers.
+ */
+async function renumberClashes(local, cloud, specs, state, progress) {
+  const renumbered = [];
+  for (const t of TABLES) {
+    const spec = specs[t];
+    if (spec.natural || TEXT_ID_TABLES.has(t)) continue;
+    const BL = state.base.local?.[t] || {};
+    const BC = state.base.cloud?.[t] || {};
+    const [L, C] = await Promise.all([hashesOf(local, spec), hashesOf(cloud, spec)]);
+    const clashes = [];
+    for (const [key, l] of L) {
+      const c = C.get(key);
+      if (!c || l === c || BL[key] !== undefined || BC[key] !== undefined) continue;
+      const [lRow, cRow] = await Promise.all([readRow(local, spec, key), readRow(cloud, spec, key)]);
+      if (lRow && cRow && !sameContent(spec, lRow, cRow)) clashes.push(key);
+    }
+    if (!clashes.length) continue;
+    progress(`Giving ${clashes.length} online ${t} record(s) a new number…`);
+    const refs = await referencesTo(cloud, t, spec.pk);
+    let next = Math.max(await maxIdOf(local, spec), await maxIdOf(cloud, spec)) + 1;
+    await cloud.query('START TRANSACTION');
+    try {
+      await cloud.query('SET FOREIGN_KEY_CHECKS = 0');
+      for (const key of clashes) {
+        if (next % 2 === 0) next += 1; // online numbers are odd
+        const newId = next;
+        next += 2;
+        for (const r of refs) {
+          await cloud.query(`UPDATE ${q(r.table)} SET ${q(r.column)} = ? WHERE ${q(r.column)} = ?`, [newId, key]);
+        }
+        await cloud.query(`UPDATE ${q(t)} SET ${q(spec.pk)} = ? WHERE ${q(spec.pk)} = ?`, [newId, key]);
+        renumbered.push({ table: t, from: Number(key), to: newId });
+      }
+      await cloud.query('SET FOREIGN_KEY_CHECKS = 1');
+      await cloud.query('COMMIT');
+    } catch (err) {
+      await cloud.query('ROLLBACK').catch(() => {});
+      await cloud.query('SET FOREIGN_KEY_CHECKS = 1').catch(() => {});
+      throw err;
+    }
+  }
+  if (renumbered.length) appendLog(`Renumbered online records that clashed with the laptop: ${JSON.stringify(renumbered)}`);
+  return renumbered;
+}
+
 function failedResult(direction, startedAt, err, trigger) {
   return {
     ok: false,
@@ -572,6 +640,10 @@ export async function syncBoth({ force = false, trigger = 'manual' } = {}) {
     const startedAt = new Date().toISOString();
     try {
       const specs = await tableSpecs(local, cloud);
+
+      // 0. Same number used for two different new records on each side: renumber online.
+      progress('Checking record numbers…');
+      const renumbered = await renumberClashes(local, cloud, specs, state, progress);
 
       // 1. Work out what each side changed since the last sync.
       progress('Comparing the laptop and the cloud…');
@@ -761,6 +833,7 @@ export async function syncBoth({ force = false, trigger = 'manual' } = {}) {
         forced: force,
         tables: summary,
         conflicts,
+        renumbered,
         skipped: skipped.length,
         files: { uploaded: up.uploaded, downloaded: down.downloaded, missingOnDisk: up.missingOnDisk, notInCloud: down.notInCloud },
       };
@@ -964,6 +1037,7 @@ function describeResult(r) {
   const down = t.reduce((s, x) => s + x.toLaptop + x.deletedLaptop, 0);
   const parts = [`${up} change(s) sent to the cloud`, `${down} received from the cloud`];
   if (r.conflicts?.length) parts.push(`${r.conflicts.length} edited in both places (newer kept)`);
+  if (r.renumbered?.length) parts.push(`${r.renumbered.length} online record(s) given a new number (both kept)`);
   return parts.join(', ');
 }
 
